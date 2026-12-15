@@ -436,6 +436,14 @@ static char* get_battery_name_from_descriptors(DBusConnection *conn, const char 
 	return battery_name;
 }
 
+#ifdef BT_VENDOR
+#include "bluetooth-vendor.h"
+#else
+static const char *vendor_device_alias(DBusMessageIter *uuids) { (void)uuids; return NULL; }
+static void vendor_match_char(const char *uuid, const char *object_path) { (void)uuid; (void)object_path; }
+static void vendor_add_batteries(DBusConnection *conn, DeviceList *devices) { (void)conn; (void)devices; }
+#endif
+
 static void scan_gatt_batteries(DBusConnection *conn, DeviceList *devices) {
 	DBusMessage *reply = dbus_call_method(conn, BLUEZ_SERVICE, "/",
 			DBUS_OBJECT_MANAGER_INTERFACE, "GetManagedObjects");
@@ -499,6 +507,8 @@ static void scan_gatt_batteries(DBusConnection *conn, DeviceList *devices) {
 								break;
 							}
 						}
+					} else {
+						vendor_match_char(uuid, object_path);
 					}
 					free(uuid);
 				}
@@ -509,6 +519,8 @@ static void scan_gatt_batteries(DBusConnection *conn, DeviceList *devices) {
 	}
 
 	dbus_message_unref(reply);
+
+	vendor_add_batteries(conn, devices);
 
 	for (int i = 0; i < devices->count; i++) {
 		sort_device_batteries_by_path(&devices->devices[i]);
@@ -552,6 +564,7 @@ static void scan_bluetooth_devices(DBusConnection *conn, DeviceList *devices, co
 				bool connected = false;
 				char *alias = NULL;
 				char *address = NULL;
+				const char *vendor_alias = NULL;
 
 				while (dbus_message_iter_get_arg_type(&properties) == DBUS_TYPE_DICT_ENTRY) {
 					DBusMessageIter property_entry, variant;
@@ -568,12 +581,18 @@ static void scan_bluetooth_devices(DBusConnection *conn, DeviceList *devices, co
 						alias = extract_string(&variant);
 					} else if (strcmp(property_name, "Address") == 0) {
 						address = extract_string(&variant);
+					} else if (strcmp(property_name, "UUIDs") == 0) {
+						vendor_alias = vendor_device_alias(&variant);
 					}
 
 					dbus_message_iter_next(&properties);
 				}
 
 				if (connected) {
+					if (vendor_alias) {
+						free(alias);
+						alias = strdup(vendor_alias);
+					}
 					current_device = add_device(devices, object_path);
 					current_device->alias = alias;
 					current_device->address = address;
@@ -672,7 +691,7 @@ static void print_short_output(const DeviceList *devices) {
 
 		printf("%s", dev->alias);
 
-		if (dev->gatt_battery_count > 1) {
+		if (dev->gatt_battery_count > 1 || (dev->gatt_battery_count == 1 && !dev->has_standard_battery)) {
 			const char *sep = " ";
 			for (int j = 0; j < dev->gatt_battery_count; j++) {
 				if (strcmp(dev->gatt_batteries[j].description, "GATT Battery") != 0) {

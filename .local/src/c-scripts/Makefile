@@ -8,6 +8,7 @@ LIBS_JSON = -ljson-c
 LIBS_NOTIFY = $(shell pkg-config --libs --cflags libnotify)
 
 INSTALL_DIR = /usr/local/bin
+VENDOR ?= $(wildcard ../priv-scripts/bluetooth-vendor.h)
 
 SOURCES = $(wildcard *.c)
 TARGETS = $(SOURCES:.c=)
@@ -32,8 +33,8 @@ music: music.c
 dmenupolkit: dmenupolkit.c
 	$(CC) -o $@ $< $(LIBS_JSON)
 
-bluetooth: bluetooth.c
-	$(CC) -o $@ $< $(LIBS_DBUS)
+bluetooth: bluetooth.c $(VENDOR)
+	$(CC) -o $@ $< $(LIBS_DBUS) $(if $(VENDOR),-DBT_VENDOR -I$(dir $(VENDOR)))
 
 %: %.c
 	$(CC) -o $@ $<
