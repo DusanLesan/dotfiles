@@ -29,4 +29,65 @@ Function GetTargetCell()
 		GetTargetCell = sel
 	End If
 End Function
+
+REM Assign ParseSuffixInput to: Sheet tab &gt; right-click &gt; Sheet Events &gt; Content changed
+Sub ParseSuffixInput(oEvent As Object)
+	Dim oRanges As Object, oEnum As Object
+	On Error Resume Next
+	oRanges = oEvent.queryContentCells(com.sun.star.sheet.CellFlags.STRING)
+	If IsNull(oRanges) Then Exit Sub
+	oEnum = oRanges.getCells().createEnumeration()
+	Do While oEnum.hasMoreElements()
+		ParseCell(oEnum.nextElement())
+	Loop
+End Sub
+
+Sub ParseCell(oCell As Object)
+	Dim s As String, ch As String, sDigits As String
+	Dim nExp As Integer, nDec As Integer, i As Integer
+	Dim bSep As Boolean, bNeg As Boolean
+	Dim v As Double
+
+	s = LCase(Trim(oCell.getString()))
+	If s = &quot;&quot; Then Exit Sub
+
+	Select Case Right(s, 1)
+		Case &quot;k&quot; : nExp = 3
+		Case &quot;m&quot; : nExp = 6
+		Case &quot;b&quot; : nExp = 9
+		Case Else : nExp = 0
+	End Select
+	If nExp &gt; 0 Then
+		s = Trim(Left(s, Len(s) - 1))
+	End If
+
+	If Left(s, 1) = &quot;-&quot; Then
+		bNeg = True
+		s = Mid(s, 2)
+	End If
+	If s = &quot;&quot; Then Exit Sub
+
+	For i = 1 To Len(s)
+		ch = Mid(s, i, 1)
+		If ch &gt;= &quot;0&quot; And ch &lt;= &quot;9&quot; Then
+			sDigits = sDigits &amp; ch
+			If bSep Then nDec = nDec + 1
+		ElseIf (ch = &quot;.&quot; Or ch = &quot;,&quot;) And Not bSep Then
+			bSep = True
+		Else
+			Exit Sub
+		End If
+	Next i
+	If sDigits = &quot;&quot; Then Exit Sub
+
+	v = CDbl(sDigits)
+	If nExp &gt;= nDec Then
+		v = v * 10 ^ (nExp - nDec)
+	Else
+		v = v / 10 ^ (nDec - nExp)
+	End If
+	If bNeg Then v = -v
+
+	oCell.setValue(v)
+End Sub
 </script:module>
